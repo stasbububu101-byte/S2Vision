@@ -5,7 +5,7 @@ import org.opencv.android.Utils
 import org.opencv.core.Core
 import org.opencv.core.Mat
 import org.opencv.core.MatOfPoint
-import org.opencv.core.Scalar
+import org.opencv.core.Point
 import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 
@@ -18,30 +18,51 @@ object Vision {
     }
 
     private val rgba = Mat()
-    private val hsv = Mat()
-    private val mask = Mat()
-    private val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
+    private val gray = Mat()
+    private val prevGray = Mat()
+    private var hasPrev = false
+    private val diff = Mat()
+    private val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
 
     @Synchronized
-    fun detect(bmp: Bitmap, minArea: Double, hMin: Int, hMax: Int, sMin: Int, vMin: Int): List<Box> {
+    fun detect(
+        bmp: Bitmap,
+        minArea: Double,
+        hMin: Int, sMin: Int, vMin: Int,
+        hMax: Int, sMax: Int, vMax: Int
+    ): List<Box> {
         Utils.bitmapToMat(bmp, rgba)
-        Imgproc.cvtColor(rgba, hsv, Imgproc.COLOR_RGB2HSV)
-        Core.inRange(
-            hsv,
-            Scalar(hMin.toDouble(), sMin.toDouble(), vMin.toDouble()),
-            Scalar(hMax.toDouble(), 255.0, 255.0),
-            mask
-        )
-        Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_CLOSE, kernel)
-        Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_OPEN, kernel)
+        Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
+        Imgproc.GaussianBlur(gray, gray, Size(5.0, 5.0), 0.0)
+
+        if (!hasPrev) {
+            gray.copyTo(prevGray)
+            hasPrev = true
+            return emptyList()
+        }
+
+        // Разница между текущим и предыдущим кадром
+        Core.absdiff(gray, prevGray, diff)
+        gray.copyTo(prevGray)
+
+        Imgproc.threshold(diff, diff, 25.0, 255.0, Imgproc.THRESH_BINARY)
+        Imgproc.morphologyEx(diff, diff, Imgproc.MORPH_DILATE, kernel)
+        Imgproc.morphologyEx(diff, diff, Imgproc.MORPH_CLOSE, kernel)
 
         val contours = ArrayList<MatOfPoint>()
-        Imgproc.findContours(mask, contours, Mat(), Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+        Imgproc.findContours(
+            diff,
+            contours,
+            Mat(),
+            Imgproc.RETR_EXTERNAL,
+            Imgproc.CHAIN_APPROX_SIMPLE
+        )
 
         val out = ArrayList<Box>()
         for (c in contours) {
             val r = Imgproc.boundingRect(c)
-            if (r.area() >= minArea) {
+            // Фильтр: площадь + вытянутость по вертикали (силуэт игрока)
+            if (r.area() >= minArea && r.height >= r.width * 0.8) {
                 out.add(Box(r.x.toFloat(), r.y.toFloat(), (r.x + r.width).toFloat(), (r.y + r.height).toFloat()))
             }
             c.release()
