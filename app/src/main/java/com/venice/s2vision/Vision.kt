@@ -25,12 +25,12 @@ object Vision {
     private val kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(5.0, 5.0))
 
     @Synchronized
-    fun detect(
-        bmp: Bitmap,
-        minArea: Double,
-        hMin: Int, sMin: Int, vMin: Int,
-        hMax: Int, sMax: Int, vMax: Int
-    ): List<Box> {
+fun detect(
+    bmp: Bitmap,
+    minArea: Double,
+    hMin: Int = 0, sMin: Int = 0, vMin: Int = 0,
+    hMax: Int = 0, sMax: Int = 0, vMax: Int = 0
+): List<Box> {
         Utils.bitmapToMat(bmp, rgba)
         Imgproc.cvtColor(rgba, gray, Imgproc.COLOR_RGBA2GRAY)
         Imgproc.GaussianBlur(gray, gray, Size(5.0, 5.0), 0.0)
